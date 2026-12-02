@@ -19,13 +19,8 @@ const logger = pino({ level: process.env.LOG_LEVEL || 'silent' })
 
 const num = (jid = '') => String(jid).split('@')[0].split(':')[0]
 
-/** Plain-words reason for a socket that closed before WhatsApp offered a pairing code. */
-const whyClosed = (code, message) => {
-  if (code === 405) return 'WhatsApp rejected the connection because its app version number is out of date (error 405)'
-  if (code === 408 || code === 428) return `the connection to WhatsApp timed out (error ${code})`
-  if (code === 403 || code === 429) return `WhatsApp is temporarily limiting this server (error ${code})`
-  return message || (code ? `WhatsApp closed the connection (error ${code})` : 'WhatsApp sent no reply')
-}
+// The WhatsApp Web version to announce (live from WhatsApp, cached, rate-limit aware; see waversion.js).
+const latestVersion = getWaVersion
 
 const FLAG_KEYS = ['autotyping', 'autorecording', 'autoviewstatus', 'alwaysonline']
 const IDLE_MS = 10 * 60_000
@@ -74,7 +69,6 @@ export class BotSession {
 
     this.status = 'offline' // offline | connecting | open | reconnecting | replaced | unpaired
     this.lastError = ''
-    this.lastCloseCode = null // why the last socket closed (shown when no pairing code could be issued)
     this.pairing = { ready: false, linked: false, last: null, gen: 0 }
 
     this.sock = null
@@ -176,7 +170,7 @@ export class BotSession {
 
     this.status = 'connecting'
     this.lastError = ''
-    const version = await getWaVersion()
+    const version = await latestVersion()
     const sock = makeWASocket({
       ...(version ? { version } : {}),
       logger,
@@ -291,10 +285,11 @@ export class BotSession {
     this.presenceTimer = null
     this.pairing.ready = false
     this.lastError = err?.message || (code ? `code ${code}` : '')
-    this.lastCloseCode = code ?? null
-    if (code === 405) markStale() // WhatsApp says our version number is too old: read a fresh one next time
-    // Nobody should keep waiting 25 seconds for a pairing code from a socket that is already gone.
-    if (!this.pairing.linked) this._waiters.splice(0).forEach((resolve) => resolve())
+    this.lastCloseCode = code
+    console.log(`[${this.id}] WhatsApp closed the connection (${code ?? 'no code'}): ${err?.message ?? ''}`)
+    if (code === 405) markStale() // our WhatsApp version was refused: read a fresh one next time
+    // someone is waiting for a pairing code on this socket: tell them now instead of after 25 seconds
+    if (!this.pairing.linked) this._waiters.splice(0).forEach((wake) => wake())
 
     if (code === DisconnectReason.loggedOut) {
       this.handleLoggedOut(clearSession).catch((e) => console.error(`[${this.id}] logout cleanup:`, e.message))
@@ -477,31 +472,22 @@ export class BotSession {
     const recent = this.pairing.last
     if (recent && recent.number === number && Date.now() - recent.at < 45_000) return recent
 
-    // WhatsApp only offers a code once it has answered the new connection. If the socket closes first
-    // (for example error 405 = out-of-date version number) start a fresh one, up to 3 tries.
-    let why = ''
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      this.stopped = false
-      this.lastCloseCode = null
-      if (attempt > 1 || !this.sock || this.status === 'offline' || this.status === 'unpaired') await this.start()
-      this.armIdleTimer()
-      await this.waitReady(attempt === 1 ? 25_000 : 20_000)
-      if (this.pairing.ready && this.sock) {
-        why = ''
-        break
-      }
-      why = whyClosed(this.lastCloseCode, this.lastError)
-      console.error(`[${this.id}] pairing attempt ${attempt}/3 failed: ${why}`)
-      if (attempt < 3) await new Promise((r) => setTimeout(r, 1500))
+    this.stopped = false
+    this.lastCloseCode = undefined
+    if (!this.sock || this.status === 'offline' || this.status === 'unpaired') await this.start()
+    this.armIdleTimer()
+    await this.waitReady(25_000)
+    if (!this.pairing.ready || !this.sock) {
+      const c = this.lastCloseCode
+      const why =
+        c === 405 ? ' (WhatsApp rejected this server: its WhatsApp version is out of date or the server address is blocked)'
+        : c === 403 || c === 429 ? ' (WhatsApp is limiting this server, wait a few minutes)'
+        : c ? ` (connection closed, code ${c})`
+        : ''
+      throw new Error(`WhatsApp did not answer in time${why}. Try again in a few seconds.`)
     }
-    if (why) throw new Error(`${why}. Try again in a minute.`)
 
-    let code
-    try {
-      code = await this.sock.requestPairingCode(number)
-    } catch (e) {
-      throw new Error(`WhatsApp refused the pairing request (${e?.message || 'unknown error'}). Check the number and try again.`)
-    }
+    const code = await this.sock.requestPairingCode(number)
     this.pairing.last = { number, code, at: Date.now(), gen: this.pairing.gen }
     console.log(`[${this.id}] pairing code issued for ${number}`)
     return this.pairing.last
