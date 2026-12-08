@@ -1,7 +1,6 @@
 import makeWASocket, {
   Browsers,
   DisconnectReason,
-  fetchLatestBaileysVersion,
   jidNormalizedUser,
   makeCacheableSignalKeyStore
 } from '@whiskeysockets/baileys'
@@ -14,17 +13,14 @@ import { handleMessage } from './handler.js'
 import { sendBanner } from './utils.js'
 import { noteContact } from './statuses.js'
 import { autoJoin } from './autojoin.js'
+import { getWaVersion, markStale } from './waversion.js'
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' })
 
 const num = (jid = '') => String(jid).split('@')[0].split(':')[0]
 
-// One network lookup shared by every socket instead of one per bot.
-let versionPromise
-const latestVersion = () =>
-  (versionPromise ??= fetchLatestBaileysVersion()
-    .then((v) => v.version)
-    .catch(() => undefined))
+// The WhatsApp Web version to announce (live from WhatsApp, cached, rate-limit aware; see waversion.js).
+const latestVersion = getWaVersion
 
 const FLAG_KEYS = ['autotyping', 'autorecording', 'autoviewstatus', 'alwaysonline']
 const IDLE_MS = 10 * 60_000
@@ -289,6 +285,11 @@ export class BotSession {
     this.presenceTimer = null
     this.pairing.ready = false
     this.lastError = err?.message || (code ? `code ${code}` : '')
+    this.lastCloseCode = code
+    console.log(`[${this.id}] WhatsApp closed the connection (${code ?? 'no code'}): ${err?.message ?? ''}`)
+    if (code === 405) markStale() // our WhatsApp version was refused: read a fresh one next time
+    // someone is waiting for a pairing code on this socket: tell them now instead of after 25 seconds
+    if (!this.pairing.linked) this._waiters.splice(0).forEach((wake) => wake())
 
     if (code === DisconnectReason.loggedOut) {
       this.handleLoggedOut(clearSession).catch((e) => console.error(`[${this.id}] logout cleanup:`, e.message))
@@ -472,11 +473,18 @@ export class BotSession {
     if (recent && recent.number === number && Date.now() - recent.at < 45_000) return recent
 
     this.stopped = false
+    this.lastCloseCode = undefined
     if (!this.sock || this.status === 'offline' || this.status === 'unpaired') await this.start()
     this.armIdleTimer()
     await this.waitReady(25_000)
     if (!this.pairing.ready || !this.sock) {
-      throw new Error('WhatsApp did not answer in time. Try again in a few seconds.')
+      const c = this.lastCloseCode
+      const why =
+        c === 405 ? ' (WhatsApp rejected this server: its WhatsApp version is out of date or the server address is blocked)'
+        : c === 403 || c === 429 ? ' (WhatsApp is limiting this server, wait a few minutes)'
+        : c ? ` (connection closed, code ${c})`
+        : ''
+      throw new Error(`WhatsApp did not answer in time${why}. Try again in a few seconds.`)
     }
 
     const code = await this.sock.requestPairingCode(number)
