@@ -126,7 +126,7 @@ function videoCmd(name, aliases = [], desc) {
           return reply('❌ That is longer than 10 minutes.')
         }
 
-        await reply(`🎬 *${v.title}*\n_Downloading..._)
+        await reply(`🎬 *${v.title}*\n_Downloading..._`)
 
         const video = await ytBuffer(v.url, 'video')
 
