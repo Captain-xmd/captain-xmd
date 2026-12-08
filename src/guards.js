@@ -1,6 +1,6 @@
 import { downloadMediaMessage, jidNormalizedUser } from '@whiskeysockets/baileys'
 import pino from 'pino'
-import { groupInfo, num } from './utils.js'
+import { groupInfo, num, senderOf } from './utils.js'
 
 const silent = pino({ level: 'silent' })
 const CACHE_MAX = 150
@@ -103,7 +103,7 @@ export async function runGuards({ sock, msg, jid, session, text }) {
   }
 
   if (fromMe) return false
-  const sender = msg.key.participant || jid
+  const sender = senderOf(msg, jid)
 
   if (cfg.antidelete && !message.reactionMessage && !message.senderKeyDistributionMessage?.groupId) {
     session.msgCache.set(msg.key.id, { msg, jid, sender })

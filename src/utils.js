@@ -11,6 +11,19 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 export const num = (jid = '') => String(jid).split('@')[0].split(':')[0]
 
+/**
+ * Who sent this message, as a phone-number JID when WhatsApp tells us one.
+ * Newer WhatsApp addresses people by an anonymous @lid id, which never matches an owner's phone
+ * number; Baileys also gives the real number in participantPn / senderPn / *Alt, so prefer that.
+ */
+export function senderOf(msg, fallbackJid = '') {
+  const k = msg.key ?? {}
+  const pn = [k.participantPn, k.participantAlt, k.senderPn, k.remoteJidAlt].find(
+    (v) => typeof v === 'string' && v.endsWith('@s.whatsapp.net')
+  )
+  return pn || k.participant || fallbackJid || k.remoteJid || ''
+}
+
 export function formatUptime(s) {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60)
   return `${d ? d + 'd ' : ''}${h}h ${m}m ${Math.floor(s % 60)}s`

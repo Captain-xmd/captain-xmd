@@ -1,4 +1,4 @@
-import { groupInfo } from './utils.js'
+import { groupInfo, senderOf } from './utils.js'
 import { runGuards } from './guards.js'
 import { onStatusMessage, noteContact } from './statuses.js'
 
@@ -226,7 +226,7 @@ export async function handleMessage(sock, msg, commands, session) {
 
   const sender = msg.key.fromMe
     ? sock.user?.id || jid
-    : msg.key.participant || jid
+    : senderOf(msg, jid)
 
   const senderNumber = sender
     .split('@')[0]
