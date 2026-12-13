@@ -1,4 +1,5 @@
 import os from 'node:os'
+import { generateWAMessageFromContent, proto } from '@whiskeysockets/baileys'
 import { sendBanner } from '../utils.js'
 
 // ---------------------------------------------------------------- small-caps text
@@ -14,6 +15,11 @@ const sc = (str) =>
 
 // ---------------------------------------------------------------- menu sections
 const MAIN = [
+  {
+    title: 'music',
+    cats: [],
+    names: ['play', 'song', 'music', 'yta', 'spotify', 'spdl']
+  },
   {
     title: 'owner',
     cats: ['Owner'],
@@ -167,10 +173,7 @@ function fullMenu({ commands, session, only }) {
     .filter((s) => !only || s.title === only)
 
   const footer =
-    `\n\n╭─〔 ☠ COMMUNITY ACCESS ☠ 〕─╮\n` +
-    `│ ⛓ GROUP ➜ ${GROUP_URL}\n` +
-    `│ ⌬ CHANNEL ➜ ${CHANNEL_URL}\n` +
-    `╰────────────────────╯\n` +
+    `\n\n` +
     `> 𝐏ᴏᴡᴇʀᴇᴅ 𝐁ʏ ${owner.charAt(0).toUpperCase()}${owner.slice(1)}`
 
   return (
@@ -180,8 +183,50 @@ function fullMenu({ commands, session, only }) {
   )
 }
 
-// ---------------------------------------------------------------- command
-export default {
+// ---------------------------------------------------------------- link buttons
+const LINKS = [
+  ['⛓ Join Group', GROUP_URL],
+  ['⌬ Follow Channel', CHANNEL_URL]
+]
+
+const linkText = LINKS.map(([label, url]) => `${label}\n${url}`).join('\n\n')
+
+async function sendLinkButtons(sock, jid, quoted) {
+  try {
+    const content = {
+      interactiveMessage: proto.Message.InteractiveMessage.create({
+        body: { text: '☠ *COMMUNITY ACCESS* ☠' },
+        footer: { text: 'No buttons? Send .links' },
+        nativeFlowMessage: {
+          buttons: LINKS.map(([label, url]) => ({
+            name: 'cta_url',
+            buttonParamsJson: JSON.stringify({ display_text: label, url, merchant_url: url })
+          }))
+        }
+      })
+    }
+    const message = generateWAMessageFromContent(jid, content, { userJid: sock.user.id, quoted })
+    // WhatsApp only draws the buttons when these extra nodes are attached
+    await sock.relayMessage(jid, message.message, {
+      messageId: message.key.id,
+      additionalNodes: [{
+        tag: 'biz',
+        attrs: {},
+        content: [{
+          tag: 'interactive',
+          attrs: { type: 'native_flow', v: '1' },
+          content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }]
+        }]
+      }]
+    })
+  } catch (error) {
+    console.error('[MENU-BUTTONS-ERROR]', error.message)
+    await sock.sendMessage(jid, { text: linkText }, { quoted })
+  }
+}
+
+// ---------------------------------------------------------------- commands
+const menuCommand = {
   name: 'menu',
   aliases: ['help', 'commands', 'allmenu', 'all', 'list'],
   category: 'General',
@@ -205,6 +250,8 @@ export default {
         session
       )
 
+      await sendLinkButtons(sock, jid, msg)
+
     } catch (error) {
       console.error('[MENU-COMMAND-ERROR]', error)
 
@@ -214,3 +261,15 @@ export default {
     }
   }
          }
+
+export default [
+  menuCommand,
+  {
+    name: 'links',
+    category: 'General',
+    description: 'Group and channel links',
+    async run({ reply }) {
+      await reply(linkText)
+    }
+  }
+]
