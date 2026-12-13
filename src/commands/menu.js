@@ -15,53 +15,22 @@ const sc = (str) =>
 
 // ---------------------------------------------------------------- menu sections
 const MAIN = [
-  {
-    title: 'music',
-    cats: [],
-    names: ['play', 'song', 'music', 'yta', 'spotify', 'spdl']
-  },
-  {
-    title: 'owner',
-    cats: ['Owner'],
-    names: [
-      'report', 'alive', 'antidelete', 'antionce', 'vv', 'vv2',
-      'autolike', 'creact', 'setreact', 'reactlist', 'autoread',
-      'autoview', 'block', 'unblock', 'checkban', 'channelban',
-      'follow', 'unfollow', 'gstatus2', 'gcban', 'gclist',
-      'gcstatus', 'leave', 'mode', 'release', 'send', 'setbotname',
-      'setownername', 'setbotimage', 'setownernumber',
-      'botidentity', 'setprefix', 'sim', 'stats', 'addsudo',
-      'removesudo', 'listsudo', 'count', 'welcome', 'goodbye'
-    ]
-  },
-  {
-    title: 'group',
-    cats: ['Group'],
-    names: [
-      'requestlist', 'acceptall', 'rejectall', 'autosreact',
-      'delete', 'dismissall', 'gname', 'gdesc', 'gdp', 'ginfo',
-      'glink', 'resetlink', 'admins', 'poll', 'joinapproval',
-      'disappearing', 'hidetag', 'kickall', 'mute', 'unmute',
-      'tagall'
-    ]
-  },
-  {
-    title: 'ai',
-    cats: ['AI'],
-    names: [
-      'gpt', 'deepseek', 'gemini', 'claude', 'copilot',
-      'blackbox', 'texttoimage', 'islamai'
-    ]
-  },
-  {
-    title: 'admin',
-    cats: ['Admin', 'Auto'],
-    names: [
-      'alwaysonline', 'anticall', 'checkbotadmin', 'antilink',
-      'antistatus', 'antisticker', 'antitag', 'autorecord',
-      'autotype', 'kick', 'promote', 'demote', 'jail', 'unjail'
-    ]
-  }
+  { title: 'main', names: 'menu links ping alive time owner'.split(' ') },
+  { title: 'music and video', names: 'play song spotify video ytmp4 yts tiktok tiktokaudio tubidy tubidymusic fetch'.split(' ') },
+  { title: 'ai', names: 'gpt gemini claude deepseek copilot blackbox islamai texttoimage'.split(' ') },
+  { title: 'group members', names: 'add kick kickall promote demote dismissall admins tagadmins tagall hidetag requestlist acceptall rejectall joinapproval'.split(' ') },
+  { title: 'group settings', names: 'groupinfo setname setdesc setpp link revoke lock unlock mute unmute disappear delete poll welcome goodbye autosreact join leave'.split(' ') },
+  { title: 'group protection', names: 'antilink antistatus antisticker antitag jail unjail checkbotadmin'.split(' ') },
+  { title: 'status', names: 'poststatus gcstatus gstatus2 setstatus setstatusemoji statusreply statusdl getstatus statuslist allowstatus blockstatus autoviewstatus autolikestatus autolike'.split(' ') },
+  { title: 'automation', names: 'alwaysonline autotyping autorecording autoread creact setreact reactlist'.split(' ') },
+  { title: 'privacy', names: 'antidelete antionce vv vv2 anticall block unblock'.split(' ') },
+  { title: 'channels', names: 'follow unfollow channelban'.split(' ') },
+  { title: 'bot settings', names: 'settings mode setprefix setbotname setbotimage setbotpp setmyname setbio setownername setownernumber botidentity addsudo removesudo listsudo restart logout release'.split(' ') },
+  { title: 'owner tools', names: 'broadcast send report stats count listgroups gcban checkban sim'.split(' ') },
+  { title: 'search and info', names: 'weather wiki define translate crypto currency country github npm ip screenshot qr shorten dog cat meme advice'.split(' ') },
+  { title: 'text and tools', names: 'calc say id fancy upper lower reverse upside mock morse binary debinary b64 unb64 convert wordcount password age bmi'.split(' ') },
+  { title: 'fun and games', names: '8ball dice flip rps slot choose truth dare wyr riddle quote joke fact compliment roast pickup ship hug pat slap rate luck iq'.split(' ') },
+  { title: 'pranks', names: 'hack kill nuke trace virus'.split(' ') },
 ]
 
 const EXTRA_ORDER = [
@@ -90,7 +59,7 @@ function buildSections(commands) {
 
     return {
       title: s.title,
-      cats: s.cats,
+      cats: s.cats ?? [],
       names
     }
   })
