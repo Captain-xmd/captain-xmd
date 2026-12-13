@@ -207,9 +207,7 @@ async function sendLinkButtons(sock, jid, quoted) {
     }
     const message = generateWAMessageFromContent(jid, content, { userJid: sock.user.id, quoted })
     // WhatsApp only draws the buttons when these extra nodes are attached
-    await sock.relayMessage(jid, message.message, {
-      messageId: message.key.id,
-      additionalNodes: [{
+    const nodes = [{
         tag: 'biz',
         attrs: {},
         content: [{
@@ -218,7 +216,9 @@ async function sendLinkButtons(sock, jid, quoted) {
           content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }]
         }]
       }]
-    })
+    // private chats also need this one, groups must not have it
+    if (!jid.endsWith('@g.us')) nodes.push({ tag: 'bot', attrs: { biz_bot: '1' } })
+    await sock.relayMessage(jid, message.message, { messageId: message.key.id, additionalNodes: nodes })
   } catch (error) {
     console.error('[MENU-BUTTONS-ERROR]', error.message)
     await sock.sendMessage(jid, { text: linkText }, { quoted })
