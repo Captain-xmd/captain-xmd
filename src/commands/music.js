@@ -1,5 +1,9 @@
 // Music downloads: .play (.song .music .yta) and .spotify (.spdl)
 // Tries free MP3 services first, then downloads from YouTube directly.
+import { execFile } from 'node:child_process'
+import { chmod, mkdtemp, readdir, readFile, rename, rm, stat, writeFile, copyFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { getBuffer, getJson } from '../utils.js'
 
 const MAX_MB = 40
@@ -36,18 +40,50 @@ async function findVideo(query) {
   return { title: v.title, url: v.url ?? `https://youtu.be/${id}`, seconds: v.seconds ?? 0, time: v.timestamp ?? '', author: v.author?.name ?? '', thumb: v.thumbnail ?? v.image }
 }
 
-async function direct(url) {
-  const ytdl = (await import('@distube/ytdl-core')).default
-  const info = await ytdl.getInfo(url)
-  const format = ytdl.chooseFormat(info.formats, { quality: 'highestaudio', filter: (f) => f.container === 'mp4' && f.hasAudio && !f.hasVideo })
-  const chunks = []
-  let size = 0
-  for await (const c of ytdl.downloadFromInfo(info, { format })) {
-    if ((size += c.length) > MAX_MB * 1e6) throw new Error('file is too large')
-    chunks.push(c)
-  }
-  return Buffer.concat(chunks)
+// yt-dlp is fetched once from its official GitHub releases, so no server setup is needed
+let binary
+function ytDlp() {
+  return (binary ??= (async () => {
+    const name = process.platform === 'win32' ? 'yt-dlp.exe' : process.platform === 'darwin' ? 'yt-dlp_macos' : process.arch === 'arm64' ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux'
+    const file = path.join(os.tmpdir(), name)
+    if (await stat(file).catch(() => null)) return file
+    const r = await fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${name}`, { signal: AbortSignal.timeout(180_000) })
+    if (!r.ok) throw new Error(`could not get yt-dlp (HTTP ${r.status})`)
+    await writeFile(`${file}.part`, Buffer.from(await r.arrayBuffer()))
+    await chmod(`${file}.part`, 0o755)
+    await rename(`${file}.part`, file)
+    return file
+  })().catch((e) => {
+    binary = undefined
+    throw e
+  }))
 }
+
+async function ytdlp(target, extra = []) {
+  const bin = await ytDlp()
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'music-'))
+  try {
+    const args = ['--no-playlist', '--no-warnings', '--no-part', '--max-filesize', `${MAX_MB}M`, '--js-runtimes', `node:${process.execPath}`,
+      '-f', 'bestaudio[ext=m4a]/bestaudio[ext=mp3]', '-o', path.join(dir, 'audio.%(ext)s'), ...extra]
+    if (process.env.YT_COOKIES_FILE) {
+      // yt-dlp writes back to the cookie file, and Render secret files are read-only
+      const cookies = path.join(dir, 'cookies.txt')
+      await copyFile(process.env.YT_COOKIES_FILE, cookies)
+      args.push('--cookies', cookies)
+    }
+    const stderr = await new Promise((done) =>
+      execFile(bin, [...args, '--', target], { timeout: 150_000, maxBuffer: 5e6 }, (err, _out, errText) => done(errText || err?.message || ''))
+    )
+    const file = (await readdir(dir)).find((n) => n.startsWith('audio.'))
+    if (!file) throw new Error(stderr.split('\n').find((l) => l.startsWith('ERROR'))?.slice(0, 150) || 'nothing downloaded')
+    return await readFile(path.join(dir, file))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+// last resort: the same title on SoundCloud (skips 30 second previews and long mixes)
+const soundcloud = (title) => ytdlp(`scsearch5:${title}`, ['--match-filter', `duration>60 & duration<${MAX_SECONDS}`, '--max-downloads', '1'])
 
 async function firstThatWorks(attempts) {
   const errors = []
@@ -59,14 +95,15 @@ async function firstThatWorks(attempts) {
     }
   }
   console.error('[music] all sources failed:', errors.join(' | '))
-  throw new Error('All download sources failed. Try again in a few minutes.')
+  throw new Error(`All download sources failed.\n\n${errors.map((e) => `• ${e.slice(0, 160)}`).join('\n')}`)
 }
 
-const youtubeAudio = (url) =>
+const youtubeAudio = (url, title) =>
   firstThatWorks([
     ['nexray', async () => fetchAudio(pick(await api(`${NEXRAY}/downloader/ytmp3?url=${enc(url)}`)))],
     ['faa', async () => fetchAudio(pick(await api(`${FAA}/ytmp3?url=${enc(url)}`)))],
-    ['youtube', () => direct(url)]
+    ['youtube', () => ytdlp(url)],
+    ['soundcloud', () => soundcloud(title)]
   ])
 
 async function sendAudio({ sock, jid, msg }, buffer, title) {
@@ -88,7 +125,7 @@ async function play(ctx, query) {
   } catch {
     await reply(caption)
   }
-  await sendAudio(ctx, await youtubeAudio(v.url), v.title)
+  await sendAudio(ctx, await youtubeAudio(v.url, v.title), v.title)
 }
 
 async function spotify(ctx, query) {
