@@ -1,4 +1,5 @@
 import { assertPublicUrl, getBuffer, getJson, sendBanner } from '../utils.js'
+import { knightYoutube } from '../knightApi.js'
 
 const YT_RE = /(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/i
 const MAX_AUDIO_MB = 40
@@ -128,7 +129,15 @@ function videoCmd(name, aliases = [], desc) {
 
         await reply(`🎬 *${v.title}*\n_Downloading..._`)
 
-        const video = await ytBuffer(v.url, 'video')
+        let video
+        try {
+          const k = await knightYoutube(v.url, 'video')
+          video = (await getBuffer(k.download, MAX_VIDEO_MB)).buffer
+          if (video.length < 10_000) throw new Error('empty file')
+        } catch (err) {
+          console.error('[video] knightbot failed, falling back:', err.message)
+          video = await ytBuffer(v.url, 'video')
+        }
 
         if (video.length > 16e6) {
           await sock.sendMessage(

@@ -5,6 +5,7 @@ import { chmod, mkdtemp, readdir, readFile, rename, rm, stat, writeFile, copyFil
 import os from 'node:os'
 import path from 'node:path'
 import { getBuffer, getJson } from '../utils.js'
+import { knightSpotify, knightYoutube } from '../knightApi.js'
 
 const MAX_MB = 40
 const MAX_SECONDS = 15 * 60
@@ -100,6 +101,7 @@ async function firstThatWorks(attempts) {
 
 const youtubeAudio = (url, title) =>
   firstThatWorks([
+    ['knightbot', async () => fetchAudio((await knightYoutube(url, 'audio')).download)],
     ['nexray', async () => fetchAudio(pick(await api(`${NEXRAY}/downloader/ytmp3?url=${enc(url)}`)))],
     ['faa', async () => fetchAudio(pick(await api(`${FAA}/ytmp3?url=${enc(url)}`)))],
     ['youtube', () => ytdlp(url)],
@@ -138,8 +140,14 @@ async function spotify(ctx, query) {
       url = list[0]?.url || list[0]?.link
       if (!url) throw new Error('no results')
     }
-    const r = await api(`${NEXRAY}/downloader/spotify?url=${enc(url)}`)
-    track = { title: r.title || 'Spotify track', buffer: await fetchAudio(pick(r)) }
+    try {
+      const k = await knightSpotify(url)
+      track = { title: k.title || 'Spotify track', buffer: await fetchAudio(k.download) }
+    } catch (e) {
+      console.error('[music] knightbot spotify failed, trying nexray:', e.message)
+      const r = await api(`${NEXRAY}/downloader/spotify?url=${enc(url)}`)
+      track = { title: r.title || 'Spotify track', buffer: await fetchAudio(pick(r)) }
+    }
   } catch (e) {
     console.error('[music] spotify failed:', e.message)
     if (isLink) return ctx.reply('❌ Could not read that Spotify link. Try .play with the song name.')
