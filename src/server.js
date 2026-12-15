@@ -35,10 +35,14 @@ function sendSong(req, res) {
   res.writeHead(code, {
     'Content-Type': type,
     'Accept-Ranges': 'bytes',
+    'Cache-Control': 'public, max-age=86400',
     'Content-Length': end - start + 1,
     ...(code === 206 && { 'Content-Range': `bytes ${start}-${end}/${size}` })
   })
-  fs.createReadStream(url, { start, end }).pipe(res)
+  const stream = fs.createReadStream(url, { start, end })
+  stream.on('error', () => res.destroy())
+  res.on('close', () => stream.destroy()) // visitor skipped/left: stop reading
+  stream.pipe(res)
 }
 
 const hits = new Map() // ip -> timestamps, for rate limiting
