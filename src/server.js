@@ -105,7 +105,7 @@ export function startServer() {
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy':
-            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+            "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
         })
         return res.end(fs.readFileSync(PAGE))
       } catch {
@@ -114,7 +114,15 @@ export function startServer() {
     }
 
     if (req.method === 'GET' && path === '/song') return sendSong(req, res)
-    if (path === '/favicon.ico') return res.writeHead(204).end()
+    if (req.method === 'GET' && (path === '/favicon.png' || path === '/favicon.ico' || path === '/apple-touch-icon.png')) {
+      const file = path === '/apple-touch-icon.png' ? 'apple-touch-icon.png' : 'favicon.png'
+      try {
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' })
+        return res.end(fs.readFileSync(new URL(`../public/${file}`, import.meta.url)))
+      } catch {
+        return res.writeHead(204).end()
+      }
+    }
 
     // Public: only totals, no phone numbers.
     if (req.method === 'GET' && path === '/api/status') {
