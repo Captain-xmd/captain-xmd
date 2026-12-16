@@ -1,0 +1,22 @@
+{
+  "name": "captain-xmd",
+  "version": "3.0.1",
+  "description": "Captain-XMD multi-bot WhatsApp platform (Baileys) with Supabase sessions and a pairing dashboard, ready for Render",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "engines": {
+    "node": ">=22.22.2 <23"
+  },
+  "dependencies": {
+    "@distube/ytdl-core": "^5.2.1",
+    "@supabase/supabase-js": "^2.45.0",
+    "@whiskeysockets/baileys": "^7.2.3",
+    "dotenv": "^16.4.5",
+    "pino": "^9.4.0",
+    "sharp": "^0.35.6",
+    "yt-search": "^2.12.1"
+  }
+}
