@@ -1,7 +1,7 @@
 import { animate, getTargets, tag } from '../utils.js'
 
 // ALL of these are harmless jokes. Nothing is hacked, tracked or harmed; they only edit a chat message.
-const JOKE_NOTE = '\n\n😂 _Just a prank command. Nothing real happened._'
+const JOKE_NOTE = '\n\n😂 _Captain hacking lab. 💥Be careful._'
 
 const targetName = (msg, text) => {
   const t = getTargets(msg)[0]
@@ -17,8 +17,8 @@ export default [
         `💻 Initializing hack on *${label}*...`,
         `[█▒▒▒▒▒▒▒▒▒] 10% — Connecting to server...`,
         `[███▒▒▒▒▒▒▒] 30% — Bypassing firewall...`,
-        `[█████▒▒▒▒▒] 50% — Reading very secret memes...`,
-        `[████████▒▒] 80% — Downloading 4,000 cat photos...`,
+        `[█████▒▒▒▒▒] 50% — Reading very secret details...`,
+        `[████████▒▒] 80% — Exposing location and personal information...`,
         `[██████████] 100% — ACCESS GRANTED ✅` + JOKE_NOTE
       ], 1500, mentions)
     }
