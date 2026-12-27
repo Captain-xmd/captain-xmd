@@ -1,7 +1,7 @@
 import os from 'node:os'
 import { jidNormalizedUser } from '@whiskeysockets/baileys'
 import { getMedia, getQuoted, getTargets, num, formatUptime } from '../utils.js'
-import { mediaToContent, defaultReacts, getGuards, setGuard } from '../guards.js'
+import { mediaToContent, unwrap, defaultReacts, getGuards, setGuard } from '../guards.js'
 import { sessionCounts } from '../sessions.js'
 
 const digits = (s) => String(s ?? '').replace(/\D/g, '')
@@ -54,10 +54,20 @@ const countryOf = (n) => {
 async function quotedMedia(sock, msg, jid) {
   const q = getQuoted(msg)
   if (!q?.message) return null
-  return mediaToContent(sock, {
-    key: { remoteJid: jid, id: q.id, participant: q.participant, fromMe: false },
-    message: q.message
-  })
+  const inner = unwrap(q.message)
+  const media = inner.imageMessage || inner.videoMessage || inner.audioMessage
+  if (!media) return null
+  const unavailable = { text: '⚠️ WhatsApp did not give this linked device the file, so it cannot be opened here. View it on your phone.' }
+  if (!media.mediaKey?.length) return unavailable
+  try {
+    return await mediaToContent(sock, {
+      key: { remoteJid: jid, id: q.id, participant: q.participant, fromMe: false },
+      message: q.message
+    })
+  } catch (err) {
+    console.error('vv download failed:', err.message)
+    return unavailable
+  }
 }
 
 export default [
@@ -114,6 +124,7 @@ export default [
   ownCmd('vv2', "Send a view-once message to the bot's own chat", {}, async ({ sock, msg, jid, reply }) => {
     const content = await quotedMedia(sock, msg, jid)
     if (!content) return reply('Reply to a view-once photo, video or voice note with .vv2')
+    if (content.text) return reply(content.text)
     await sock.sendMessage(jidNormalizedUser(sock.user.id), content)
     await reply('✅ Sent to my own chat.')
   }),
