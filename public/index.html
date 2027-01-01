@@ -324,9 +324,38 @@ if(!reduce)for(let i=0;i<6;i++){
 }
 
 /* ---------- API ---------- */
+// Dashboard password is kept only for this browser tab.
+let dashboardKey = sessionStorage.getItem('captainDashboardKey') || ''
 async function api(path,opts={}){
-  const r=await fetch(path,{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}})
-  const data=await r.json().catch(()=>({}))
+  const request = (key) => fetch(path,{
+    ...opts,
+    headers:{
+      'Content-Type':'application/json',
+      ...(key ? {'x-dashboard-key':key} : {}),
+      ...(opts.headers||{})
+    }
+  })
+  let r = await request(dashboardKey)
+  let data = await r.json().catch(()=>({}))
+
+  // Ask for the Render DASHBOARD_PASSWORD when the protected API rejects the request.
+  if(r.status===401 && /wrong access key/i.test(data.error||'')){
+    dashboardKey = ''
+    sessionStorage.removeItem('captainDashboardKey')
+    const entered = window.prompt('Enter the CAPTAIN BOT dashboard access key (Render: DASHBOARD_PASSWORD):')
+    if(entered===null || !entered.trim()){
+      const e=new Error('Dashboard access key required.');e.status=401;throw e
+    }
+    dashboardKey = entered.trim()
+    r = await request(dashboardKey)
+    data = await r.json().catch(()=>({}))
+    if(r.status===401){
+      dashboardKey = ''
+      sessionStorage.removeItem('captainDashboardKey')
+    } else {
+      sessionStorage.setItem('captainDashboardKey',dashboardKey)
+    }
+  }
   if(!r.ok){const e=new Error(data.error||`Request failed (${r.status})`);e.status=r.status;throw e}
   return data
 }
